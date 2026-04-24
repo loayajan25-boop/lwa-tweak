@@ -90,11 +90,22 @@ function Apply-Tweaks {
     Write-Log "Applying tweaks..."
 
     Write-Log "Power: Ultimate Performance"
-    powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61 | Out-Null
-    $ultimate = (powercfg -l | Select-String "Ultimate Performance")
-    if ($ultimate) {
-        $guid = ($ultimate.ToString().Split()[3])
+    $duplicateOutput = (powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61 2>&1 | Out-String)
+    $guid = $null
+    if ($duplicateOutput -match "([A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12})") {
+        $guid = $matches[1]
+    }
+    if (-not $guid) {
+        $line = (powercfg -l | Select-String "Ultimate Performance" | Select-Object -First 1)
+        if ($line -and $line.ToString() -match "([A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12})") {
+            $guid = $matches[1]
+        }
+    }
+    if ($guid) {
         powercfg -setactive $guid | Out-Null
+    }
+    else {
+        Write-Log "Ultimate plan not detected; skipped activation."
     }
 
     Write-Log "GameDVR: OFF"
@@ -113,8 +124,8 @@ function Apply-Tweaks {
     ipconfig /flushdns | Out-Null
 
     Write-Log "Disabling DiagTrack"
-    sc stop DiagTrack | Out-Null
-    sc config DiagTrack start= disabled | Out-Null
+    sc.exe stop DiagTrack | Out-Null
+    sc.exe config DiagTrack start= disabled | Out-Null
 
     Write-Log "Background apps: OFF"
     reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications" /v GlobalUserDisabled /t REG_DWORD /d 1 /f | Out-Null
@@ -145,13 +156,18 @@ function Rollback-Tweaks {
         if (Test-Path $f) { reg import $f | Out-Null }
     }
 
-    sc config DiagTrack start= demand | Out-Null
+    sc.exe config DiagTrack start= demand | Out-Null
     netsh winsock reset | Out-Null
     netsh int ip reset | Out-Null
     ipconfig /flushdns | Out-Null
 
     Write-Log "Rollback completed."
     Write-Host "`nRollback done. Please RESTART your PC." -ForegroundColor Yellow
+}
+
+function Launch-ChrisTitusTool {
+    Write-Log "Launching Chris Titus Windows Utility..."
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "irm 'https://christitus.com/win' | iex"
 }
 
 try {
@@ -161,12 +177,14 @@ try {
 
     Write-Host "1) Apply LWA Tweaks"
     Write-Host "2) Rollback"
-    Write-Host "3) Exit"
+    Write-Host "3) Open Chris Titus Utility (GUI)"
+    Write-Host "4) Exit"
     $choice = Read-Host "Select option"
 
     switch ($choice) {
         "1" { Apply-Tweaks }
         "2" { Rollback-Tweaks }
+        "3" { Launch-ChrisTitusTool }
         default { Write-Host "Exit." }
     }
 }
